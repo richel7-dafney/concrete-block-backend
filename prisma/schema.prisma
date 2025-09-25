@@ -1,0 +1,207 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------- Users --------------------
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  password  String
+  name      String
+  phone     String?
+  address   String?
+  role      UserRole @default(CUSTOMER)
+
+  orders         Order[]
+  payments       Payment[]
+  favourites     Favourite[]
+  cart           Cart?
+  productionRuns ProductionRun[] // if user is a producer
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// -------------------- Blocks --------------------
+model Block {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique             // e.g., "Solid 15x20x40"
+  description  String?
+  blocksPerBag Int      // how many blocks per bag of cement
+  pricePerUnit Float    // current selling price
+
+  orderItems      OrderItem[]
+  inventoryLevels Inventory[]
+  productionRuns  ProductionRun[]
+  favourites      Favourite[]
+  cartItems       CartItem[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// -------------------- Machines --------------------
+model Machine {
+  id             Int              @id @default(autoincrement())
+  name           String           @unique  // e.g., "Machine 1"
+  description    String?
+
+  productionRuns ProductionRun[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// -------------------- Production --------------------
+model ProductionRun {
+  id               Int      @id @default(autoincrement())
+  blockId          Int
+  producerId       Int      // which producer made this run
+  machineId        Int      // which machine produced this run
+  palletsProduced  Int
+  quantityProduced Int      // palletsProduced * blocksPerPallet
+  cementBagsUsed   Float    // quantityProduced / block.blocksPerBag
+  pricePerUnitUsed Float    // price per block at production time
+
+  block            Block    @relation(fields: [blockId], references: [id])
+  producer         User     @relation(fields: [producerId], references: [id])
+  machine          Machine  @relation(fields: [machineId], references: [id])
+  materialsUsed    MaterialUsed[]
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+// -------------------- Materials --------------------
+model Material {
+  id           Int    @id @default(autoincrement())
+  name         String @unique
+  currentStock Float  @default(0)
+
+  materialUsed MaterialUsed[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MaterialUsed {
+  id              Int           @id @default(autoincrement())
+  productionRunId Int
+  materialId      Int
+  quantityUsed    Float
+
+  productionRun   ProductionRun @relation(fields: [productionRunId], references: [id])
+  material        Material      @relation(fields: [materialId], references: [id])
+
+  @@unique([productionRunId, materialId])
+}
+
+// -------------------- Inventory --------------------
+model Inventory {
+  id           Int   @id @default(autoincrement())
+  blockId      Int   @unique
+  currentStock Int   @default(0)
+
+  block        Block @relation(fields: [blockId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// -------------------- Orders --------------------
+model Order {
+  id          Int         @id @default(autoincrement())
+  userId      Int
+  status      OrderStatus @default(PENDING)
+  totalAmount Float
+
+  user        User        @relation(fields: [userId], references: [id])
+  items       OrderItem[]
+  payment     Payment?
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model OrderItem {
+  id       Int   @id @default(autoincrement())
+  orderId  Int
+  blockId  Int
+  quantity Int
+
+  order    Order @relation(fields: [orderId], references: [id])
+  block    Block @relation(fields: [blockId], references: [id])
+
+  @@unique([orderId, blockId])
+}
+
+// -------------------- Payment --------------------
+model Payment {
+  id            Int    @id @default(autoincrement())
+  orderId       Int    @unique
+  userId        Int
+  amount        Float
+  paymentMethod String
+
+  order         Order @relation(fields: [orderId], references: [id])
+  user          User  @relation(fields: [userId], references: [id])
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// -------------------- Favourites --------------------
+model Favourite {
+  id      Int   @id @default(autoincrement())
+  userId  Int
+  blockId Int
+
+  user    User  @relation(fields: [userId], references: [id])
+  block   Block @relation(fields: [blockId], references: [id])
+
+  @@unique([userId, blockId])
+}
+
+// -------------------- Cart --------------------
+model Cart {
+  id      Int   @id @default(autoincrement())
+  userId  Int   @unique
+
+  user    User      @relation(fields: [userId], references: [id])
+  items   CartItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CartItem {
+  id       Int   @id @default(autoincrement())
+  cartId   Int
+  blockId  Int
+  quantity Int
+
+  cart     Cart  @relation(fields: [cartId], references: [id])
+  block    Block @relation(fields: [blockId], references: [id])
+
+  @@unique([cartId, blockId])
+}
+
+// -------------------- Enums --------------------
+enum UserRole {
+  ADMIN
+  CUSTOMER
+  PRODUCER
+  MANAGER
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELED
+}
